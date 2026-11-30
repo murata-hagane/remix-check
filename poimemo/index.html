@@ -703,7 +703,19 @@ window.addEventListener('offline', showSyncState);
 setInterval(()=>{ if(!document.hidden) sync(); }, 30000);
 matchMedia('(min-width:900px)').addEventListener('change', ()=>renderNote());
 
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  // 新しい版が届いたら、書きかけを保存してから1回だけ読み直す
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+    if(!hadController || reloaded) return; reloaded = true;
+    if(editing) flushSave();
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(r=>{
+    document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) r.update().catch(()=>{}); });
+  }).catch(()=>{});
+}
 
 // ---------- boot ----------
 renderList(); renderNote(); showSyncState();

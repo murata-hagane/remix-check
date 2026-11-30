@@ -1,5 +1,5 @@
 // ぽいメモ：オフラインでも開けるように画面の部品をためておく
-const SHELL_CACHE = 'poimemo-shell-v3';
+const SHELL_CACHE = 'poimemo-shell-v4';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   // 画面本体：まずネット（新しい版）、だめならためた版
   if (req.mode === 'navigate' || (url.origin === location.origin && url.pathname.endsWith('/index.html'))) {
-    e.respondWith(fetch(req).then(r => {
+    // ブラウザの10分キャッシュを使わず、毎回サイトに新しい版があるか聞く
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => {
       const copy = r.clone(); caches.open(SHELL_CACHE).then(c => c.put('./index.html', copy)); return r;
     }).catch(() => caches.match('./index.html').then(r => r || caches.match('./'))));
     return;
