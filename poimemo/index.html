@@ -15,7 +15,7 @@
 :root{
   --bg:#f3f4f6; --paper:#ffffff; --fg:#1b1f2a; --muted:#6b7280; --line:#dfe2e8;
   --accent:#2f4c9c; --accent-soft:#e4e9f7; --accent-fg:#ffffff;
-  --danger:#b4323a; --ok:#2e7d4f; --pin:#c98a1b; --warn:#b7791f;
+  --danger:#b4323a; --danger-soft:#fbe8ea; --ok:#2e7d4f; --pin:#c98a1b; --warn:#b7791f;
   --shadow:0 4px 18px rgba(20,30,60,.10);
   --head:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;
   --body:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
@@ -24,7 +24,7 @@
 @media (prefers-color-scheme:dark){:root{
   --bg:#14161c; --paper:#1d2029; --fg:#e8eaf0; --muted:#9299a8; --line:#2d313d;
   --accent:#8fa6e6; --accent-soft:#263252; --accent-fg:#0f1320;
-  --danger:#e4737a; --ok:#6fc08f; --pin:#e2ad4a; --warn:#e2ad4a; --shadow:0 4px 18px rgba(0,0,0,.4); color-scheme:dark}}
+  --danger:#e4737a; --danger-soft:#3b2025; --ok:#6fc08f; --pin:#e2ad4a; --warn:#e2ad4a; --shadow:0 4px 18px rgba(0,0,0,.4); color-scheme:dark}}
 
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.6;display:flex;flex-direction:column;overflow:hidden}
@@ -78,6 +78,9 @@ img{max-width:100%}
 .card{display:block;width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;transition:border-color .15s}
 .card:hover{border-color:var(--accent)}
 .card.active{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.card.imp,.card.imp:hover,.card.imp.active{border:2px solid var(--danger);box-shadow:inset 4px 0 0 var(--danger)}
+.chip.imp{color:var(--danger);border-color:var(--danger)}
+.chip.imp[aria-pressed="true"]{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
 .card .t{font-family:var(--head);font-weight:700;font-size:15px;display:flex;align-items:center;gap:6px;min-width:0}
 .card .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .p{color:var(--muted);font-size:13px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
@@ -419,7 +422,9 @@ function flushSave(){
 }
 
 // ---------- derived ----------
-const PRESET_TAGS = ['仕事','お金','食べ物','気になる','面白かった'];
+const IMP = '大事';
+const PRESET_TAGS = [IMP,'仕事','お金','食べ物','気になる','面白かった'];
+const impC = t => t===IMP ? ' imp' : '';
 function tagCounts(){ const c=new Map(); for(const n of notes.values()){ if(n.archived) continue; for(const t of n.tags||[]) c.set(t,(c.get(t)||0)+1); } return c; }
 function allTags(){ const c=tagCounts(); const extra=[...c.entries()].filter(([t])=>!PRESET_TAGS.includes(t)).sort((a,b)=>b[1]-a[1]).map(e=>e[0]); return [...PRESET_TAGS, ...extra]; }
 const UNTAGGED='__untagged__';
@@ -452,7 +457,7 @@ function renderTags(){
   const ts=allTags();
   const untagged=[...notes.values()].filter(n=>!n.archived && !(n.tags||[]).length).length;
   const c=tagCounts();
-  $('#tagStrip').innerHTML = `<button class="chip" aria-pressed="${!selTags.size}" data-tag="">すべて</button><button class="chip" aria-pressed="${selTags.has(UNTAGGED)}" data-tag="${UNTAGGED}">未分類${untagged?` ${untagged}`:''}</button>` + ts.map(t=>`<button class="chip" aria-pressed="${selTags.has(t)}" data-tag="${esc(t)}">#${esc(t)}${c.get(t)?` ${c.get(t)}`:''}</button>`).join('');
+  $('#tagStrip').innerHTML = `<button class="chip" aria-pressed="${!selTags.size}" data-tag="">すべて</button><button class="chip" aria-pressed="${selTags.has(UNTAGGED)}" data-tag="${UNTAGGED}">未分類${untagged?` ${untagged}`:''}</button>` + ts.map(t=>`<button class="chip${impC(t)}" aria-pressed="${selTags.has(t)}" data-tag="${esc(t)}">#${esc(t)}${c.get(t)?` ${c.get(t)}`:''}</button>`).join('');
 }
 function renderList(){
   renderTabs(); renderTags(); if(view==='cal') renderCal();
@@ -468,11 +473,11 @@ function renderList(){
   const card = n => {
     const prev = (n.body||'').trim() || (n.checks||[]).map(c=>(c.d?'☑ ':'☐ ')+c.t).join('  ');
     const doneN=(n.checks||[]).filter(c=>c.d).length, allN=(n.checks||[]).length;
-    return `<button class="card ${n.id===cur?'active':''}" data-open="${esc(n.id)}">
+    return `<button class="card ${n.id===cur?'active':''}${(n.tags||[]).includes(IMP)?' imp':''}" data-open="${esc(n.id)}">
       <div class="t">${n.pinned?'<span class="pinmark" aria-label="ピン留め">📌</span>':''}<span>${esc(dispTitle(n))||'無題'}</span></div>
       ${prev?`<div class="p">${esc(prev)}</div>`:''}
       ${(n.images||[]).length?`<div class="thumbs">${n.images.slice(0,4).map(i=>`<img data-img="${esc(i)}" alt="">`).join('')}</div>`:''}
-      <div class="m"><span>${fmtD(n.day)}</span>${allN?`<span>☑ ${doneN}/${allN}</span>`:''}${(n.tags||[]).map(t=>`<span class="chip small">#${esc(t)}</span>`).join('')}${dirty.has(n.id)?'<span title="未送信">●</span>':''}</div>
+      <div class="m"><span>${fmtD(n.day)}</span>${allN?`<span>☑ ${doneN}/${allN}</span>`:''}${(n.tags||[]).map(t=>`<span class="chip small${impC(t)}">#${esc(t)}</span>`).join('')}${dirty.has(n.id)?'<span title="未送信">●</span>':''}</div>
     </button>`; };
   w.innerHTML = (pinned.length?`<div class="section-h">ピン留め</div><div class="cards">${pinned.map(card).join('')}</div>`:'') +
     (rest.length?`${pinned.length?'<div class="section-h">メモ</div>':''}<div class="cards">${rest.map(card).join('')}</div>`:'');
@@ -514,8 +519,8 @@ function renderNote(){
   $('#bLink').hidden = !editing;
   const meta = `<div class="meta"><span>作成 ${fmtDT(n.created)}</span><span>更新 ${fmtDT(n.updated)}</span>${editing?`<label>日付 <input type="date" id="eDay" value="${esc(n.day||'')}"></label>`:`<span>📅 ${fmtD(n.day)}</span>`}</div>`;
   const tagsHtml = editing
-    ? `<div class="ntags">${[...new Set([...allTags(), ...(n.tags||[])])].map(t=>`<button class="chip" aria-pressed="${(n.tags||[]).includes(t)}" data-etag="${esc(t)}">${(n.tags||[]).includes(t)?'✓ ':''}#${esc(t)}</button>`).join('')}<input id="eTagIn" placeholder="＋新しいタグ（Enter）"></div><div class="hint" style="margin-top:-6px;margin-bottom:12px">タップでいくつでも付け外しできます</div>`
-    : `<div class="ntags">${(n.tags||[]).map(t=>`<button class="chip" aria-pressed="true" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}<button class="chip" id="quickTag">＋ 振り分け</button></div>`;
+    ? `<div class="ntags">${[...new Set([...allTags(), ...(n.tags||[])])].map(t=>`<button class="chip${impC(t)}" aria-pressed="${(n.tags||[]).includes(t)}" data-etag="${esc(t)}">${(n.tags||[]).includes(t)?'✓ ':''}#${esc(t)}</button>`).join('')}<input id="eTagIn" placeholder="＋新しいタグ（Enter）"></div><div class="hint" style="margin-top:-6px;margin-bottom:12px">タップでいくつでも付け外しできます</div>`
+    : `<div class="ntags">${(n.tags||[]).map(t=>`<button class="chip${impC(t)}" aria-pressed="true" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}<button class="chip" id="quickTag">＋ 振り分け</button></div>`;
   const checks=(n.checks||[]);
   const items = checks.map((c,i)=>({...c,i}));
   if(!editing) items.sort((a,b)=>(a.d?1:0)-(b.d?1:0));
@@ -627,7 +632,7 @@ $('#linkList').addEventListener('click', e=>{ const b=e.target.closest('[data-in
 
 function openQuickTag(){
   const n=notes.get(cur); const mine=new Set(n.tags||[]);
-  $('#qtList').innerHTML = [...new Set([...allTags(), ...mine])].map(t=>`<button class="chip" aria-pressed="${mine.has(t)}" data-qt="${esc(t)}">${mine.has(t)?'✓ ':''}#${esc(t)}</button>`).join('');
+  $('#qtList').innerHTML = [...new Set([...allTags(), ...mine])].map(t=>`<button class="chip${impC(t)}" aria-pressed="${mine.has(t)}" data-qt="${esc(t)}">${mine.has(t)?'✓ ':''}#${esc(t)}</button>`).join('');
   $('#qtNew').value=''; $('#qtOv').classList.add('open');
 }
 $('#qtList').addEventListener('click', e=>{ const b=e.target.closest('[data-qt]'); if(!b) return; const t=b.dataset.qt;

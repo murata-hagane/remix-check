@@ -1,5 +1,5 @@
 // ぽいメモ：オフラインでも開けるように画面の部品をためておく
-const SHELL_CACHE = 'poimemo-shell-v4';
+const SHELL_CACHE = 'poimemo-shell-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
