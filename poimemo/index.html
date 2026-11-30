@@ -264,7 +264,7 @@ img.noimg{opacity:.35}
 (() => {
 'use strict';
 // 保存先（Apps Script のウェブアプリURL）。空なら初回設定で聞く。
-const API_DEFAULT = '';
+const API_DEFAULT = 'https://script.google.com/macros/s/AKfycbxXhhJ_TmJpxvdbH9zP0sIZy7wKJ1sMRGHU3IkuDSPGVtZxHafW2oSc2ztycQeYq2zb/exec';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
