@@ -235,9 +235,10 @@ img.noimg{opacity:.35}
 
 <div class="ov" id="qtOv"><div class="box2">
   <h3>振り分け</h3>
+  <p>タップでいくつでも選べます。もう一度タップで外れます。</p>
   <div class="ntags" id="qtList" style="margin-bottom:12px"></div>
-  <div style="display:flex;gap:8px"><input id="qtNew" class="field" style="margin:0;flex:1" placeholder="新しいタグ名"><button class="btn primary" id="qtAdd">追加</button></div>
-  <div class="row"><button class="btn" data-close>閉じる</button></div>
+  <div style="display:flex;gap:8px"><input id="qtNew" class="field" style="margin:0;flex:1" placeholder="新しいタグ名"><button class="btn" id="qtAdd">追加</button></div>
+  <div class="row"><button class="btn primary" data-close>完了</button></div>
 </div></div>
 
 <div class="ov" id="delOv"><div class="box2">
@@ -403,7 +404,7 @@ async function sync(){
 }
 
 // ---------- state ----------
-let view='list', q='', tag=null, calMonth=new Date(), selDay=null;
+let view='list', q='', selTags=new Set(), calMonth=new Date(), selDay=null;
 let cur=null, editing=false, draft=null;
 const isWide = () => matchMedia('(min-width:900px)').matches;
 function saveNote(id, data){ notes.set(id, data); dirty.add(id); persist(); scheduleSync(); }
@@ -418,14 +419,19 @@ function flushSave(){
 }
 
 // ---------- derived ----------
-function allTags(){ const c=new Map(); for(const n of notes.values()){ if(n.archived) continue; for(const t of n.tags||[]) c.set(t,(c.get(t)||0)+1); } return [...c.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]); }
+const PRESET_TAGS = ['仕事','お金','食べ物','気になる','面白かった'];
+function tagCounts(){ const c=new Map(); for(const n of notes.values()){ if(n.archived) continue; for(const t of n.tags||[]) c.set(t,(c.get(t)||0)+1); } return c; }
+function allTags(){ const c=tagCounts(); const extra=[...c.entries()].filter(([t])=>!PRESET_TAGS.includes(t)).sort((a,b)=>b[1]-a[1]).map(e=>e[0]); return [...PRESET_TAGS, ...extra]; }
+const UNTAGGED='__untagged__';
+function tagMatch(n){ if(!selTags.size) return true; const ts=n.tags||[]; if(selTags.has(UNTAGGED)) return !ts.length; return ts.some(t=>selTags.has(t)); }
+function toggleIn(arr, t){ return arr.includes(t) ? arr.filter(x=>x!==t) : [...arr, t]; }
 function noteText(n){ return [n.title, n.body, (n.tags||[]).join(' '), (n.checks||[]).map(c=>c.t).join(' ')].join('\n').toLowerCase(); }
 function filtered(){
   const qq=q.trim().toLowerCase();
   return [...notes.entries()].map(([id,n])=>({id,...n}))
     .filter(n => (view==='arc') ? n.archived : !n.archived)
     .filter(n => view!=='inbox' || !(n.tags||[]).length)
-    .filter(n => view==='inbox' || !tag || (tag==='\u0000' ? !(n.tags||[]).length : (n.tags||[]).includes(tag)))
+    .filter(n => view==='inbox' || tagMatch(n))
     .filter(n => !qq || noteText(n).includes(qq))
     .filter(n => view!=='cal' || !selDay || n.day===selDay)
     .sort((a,b) => (b.pinned?1:0)-(a.pinned?1:0) || (b.updated||'').localeCompare(a.updated||''));
@@ -445,7 +451,8 @@ function renderTabs(){
 function renderTags(){
   const ts=allTags();
   const untagged=[...notes.values()].filter(n=>!n.archived && !(n.tags||[]).length).length;
-  $('#tagStrip').innerHTML = `<button class="chip" aria-pressed="${!tag}" data-tag="">すべて</button><button class="chip" aria-pressed="${tag==='\u0000'}" data-tag="\u0000">未分類${untagged?` ${untagged}`:''}</button>` + ts.map(t=>`<button class="chip" aria-pressed="${tag===t}" data-tag="${esc(t)}">#${esc(t)}</button>`).join('');
+  const c=tagCounts();
+  $('#tagStrip').innerHTML = `<button class="chip" aria-pressed="${!selTags.size}" data-tag="">すべて</button><button class="chip" aria-pressed="${selTags.has(UNTAGGED)}" data-tag="${UNTAGGED}">未分類${untagged?` ${untagged}`:''}</button>` + ts.map(t=>`<button class="chip" aria-pressed="${selTags.has(t)}" data-tag="${esc(t)}">#${esc(t)}${c.get(t)?` ${c.get(t)}`:''}</button>`).join('');
 }
 function renderList(){
   renderTabs(); renderTags(); if(view==='cal') renderCal();
@@ -453,8 +460,8 @@ function renderList(){
   if(view==='cal' && selDay){ lab.hidden=false; lab.textContent = fmtD(selDay)+' のメモ'; } else lab.hidden=true;
   const list=filtered(), w=$('#listWrap');
   if(list.length===0){
-    const msg = view==='inbox' ? 'ざっくりメモは全部振り分け済み' : view==='arc' ? '保管庫は空です' : (q||tag||selDay) ? '見つかりません' : 'まだメモがありません';
-    const sub = view==='inbox' ? '上の欄に書いてEnterで放り込めます。タグを付けると一覧へ移ります' : view==='arc' ? 'メモの「保管庫へ」で隠したものがここに入ります' : (q||tag||selDay) ? '検索語やタグを変えてみてください' : '右下の＋か「ざっくり」から書きはじめましょう';
+    const msg = view==='inbox' ? 'ざっくりメモは全部振り分け済み' : view==='arc' ? '保管庫は空です' : (q||selTags.size||selDay) ? '見つかりません' : 'まだメモがありません';
+    const sub = view==='inbox' ? '上の欄に書いてEnterで放り込めます。タグを付けると一覧へ移ります' : view==='arc' ? 'メモの「保管庫へ」で隠したものがここに入ります' : (q||selTags.size||selDay) ? '検索語やタグを変えてみてください' : '右下の＋か「ざっくり」から書きはじめましょう';
     w.innerHTML=`<div class="empty"><b>${msg}</b>${sub}</div>`; return;
   }
   const pinned=list.filter(n=>n.pinned), rest=list.filter(n=>!n.pinned);
@@ -507,7 +514,7 @@ function renderNote(){
   $('#bLink').hidden = !editing;
   const meta = `<div class="meta"><span>作成 ${fmtDT(n.created)}</span><span>更新 ${fmtDT(n.updated)}</span>${editing?`<label>日付 <input type="date" id="eDay" value="${esc(n.day||'')}"></label>`:`<span>📅 ${fmtD(n.day)}</span>`}</div>`;
   const tagsHtml = editing
-    ? `<div class="ntags">${(n.tags||[]).map((t,i)=>`<span class="chip" aria-pressed="true">#${esc(t)}<button data-rmtag="${i}" aria-label="タグを外す">×</button></span>`).join('')}<input id="eTagIn" placeholder="＋タグ（Enterで追加）" list="tagList"><datalist id="tagList">${allTags().map(t=>`<option value="${esc(t)}">`).join('')}</datalist></div>`
+    ? `<div class="ntags">${[...new Set([...allTags(), ...(n.tags||[])])].map(t=>`<button class="chip" aria-pressed="${(n.tags||[]).includes(t)}" data-etag="${esc(t)}">${(n.tags||[]).includes(t)?'✓ ':''}#${esc(t)}</button>`).join('')}<input id="eTagIn" placeholder="＋新しいタグ（Enter）"></div><div class="hint" style="margin-top:-6px;margin-bottom:12px">タップでいくつでも付け外しできます</div>`
     : `<div class="ntags">${(n.tags||[]).map(t=>`<button class="chip" aria-pressed="true" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}<button class="chip" id="quickTag">＋ 振り分け</button></div>`;
   const checks=(n.checks||[]);
   const items = checks.map((c,i)=>({...c,i}));
@@ -532,7 +539,7 @@ function openNote(id, edit){
   if(edit) setTimeout(()=>$('#eBody')?.focus(),50);
 }
 function closeNote(){ if(editing) flushSave(); cur=null; editing=false; draft=null; renderList(); renderNote(); }
-function blankNote(body=''){ const now=nowIso(); return {title:'',body,tags:(tag && tag!=='\u0000' && view!=='inbox')?[tag]:[],images:[],checks:[],pinned:false,archived:false,created:now,updated:now,day:(view==='cal'&&selDay)?selDay:todayStr()}; }
+function blankNote(body=''){ const now=nowIso(); return {title:'',body,tags:(view==='list'||view==='arc')?[...selTags].filter(t=>t!==UNTAGGED):[],images:[],checks:[],pinned:false,archived:false,created:now,updated:now,day:(view==='cal'&&selDay)?selDay:todayStr()}; }
 function newNote(){ const id=uid(); saveNote(id, blankNote()); openNote(id,true); }
 function setMode(e){
   if(editing && !e){ flushSave(); editing=false; draft=null; }
@@ -620,7 +627,7 @@ $('#linkList').addEventListener('click', e=>{ const b=e.target.closest('[data-in
 
 function openQuickTag(){
   const n=notes.get(cur); const mine=new Set(n.tags||[]);
-  $('#qtList').innerHTML = allTags().map(t=>`<button class="chip" aria-pressed="${mine.has(t)}" data-qt="${esc(t)}">#${esc(t)}</button>`).join('') || '<span class="hint">まだタグがありません。下に入力して作れます</span>';
+  $('#qtList').innerHTML = [...new Set([...allTags(), ...mine])].map(t=>`<button class="chip" aria-pressed="${mine.has(t)}" data-qt="${esc(t)}">${mine.has(t)?'✓ ':''}#${esc(t)}</button>`).join('');
   $('#qtNew').value=''; $('#qtOv').classList.add('open');
 }
 $('#qtList').addEventListener('click', e=>{ const b=e.target.closest('[data-qt]'); if(!b) return; const t=b.dataset.qt;
@@ -644,7 +651,13 @@ $('#quick').addEventListener('submit', e=>{
 $('#listPane').addEventListener('click', e=>{
   const t=e.target.closest('[data-tag],[data-open],[data-day],[data-cal]'); if(!t) return;
   if(t.dataset.open){ openNote(t.dataset.open,false); return; }
-  if(t.hasAttribute('data-tag')){ tag = t.dataset.tag || null; renderList(); return; }
+  if(t.hasAttribute('data-tag')){
+    const v=t.dataset.tag;
+    if(!v) selTags.clear();
+    else if(v===UNTAGGED) selTags = selTags.has(UNTAGGED) ? new Set() : new Set([UNTAGGED]);
+    else { selTags.delete(UNTAGGED); selTags.has(v) ? selTags.delete(v) : selTags.add(v); }
+    renderList(); return;
+  }
   if(t.dataset.day){ selDay = selDay===t.dataset.day ? null : t.dataset.day; renderList(); return; }
   if(t.dataset.cal){ calMonth=new Date(calMonth.getFullYear(), calMonth.getMonth()+Number(t.dataset.cal), 1); renderCal(); }
 });
@@ -667,17 +680,17 @@ nb.addEventListener('keydown', e=>{
 });
 nb.addEventListener('blur', e=>{ if(e.target.id==='eTagIn' && e.target.value.trim() && editing){ const v=e.target.value.replace(/^#/,'').trim(); if(!draft.tags.includes(v)){ draft.tags.push(v); scheduleSave(); renderNote(); } } }, true);
 nb.addEventListener('click', async e=>{
-  const t=e.target.closest('[data-toggle],[data-rmck],[data-rmtag],[data-rmimg],[data-lb],[data-goto],[data-tag],#addCk,#addImg,#quickTag'); if(!t) return;
+  const t=e.target.closest('[data-toggle],[data-rmck],[data-etag],[data-rmimg],[data-lb],[data-goto],[data-tag],#addCk,#addImg,#quickTag'); if(!t) return;
+  if(t.dataset.etag!==undefined){ draft.tags=toggleIn(draft.tags||[], t.dataset.etag); scheduleSave(); renderNote(); return; }
   if(t.id==='quickTag'){ openQuickTag(); return; }
   if(t.dataset.goto!==undefined){ e.preventDefault(); if(t.dataset.goto) openNote(t.dataset.goto,false); else toast('そのメモは見つかりません'); return; }
   if(t.dataset.toggle!==undefined){ patch(n=>{ const c=n.checks[+t.dataset.toggle]; c.d=!c.d; }); if(editing) renderNote(); return; }
   if(t.dataset.rmck!==undefined){ draft.checks.splice(+t.dataset.rmck,1); scheduleSave(); renderNote(); return; }
-  if(t.dataset.rmtag!==undefined){ draft.tags.splice(+t.dataset.rmtag,1); scheduleSave(); renderNote(); return; }
   if(t.dataset.rmimg!==undefined){ const id=t.dataset.rmimg; draft.images=draft.images.filter(i=>i!==id); dropImage(id); scheduleSave(); renderNote(); return; }
   if(t.dataset.lb){ const u=await imgURL(t.dataset.lb); if(u){ $('#lbImg').src=u; $('#lb').classList.add('open'); } return; }
   if(t.id==='addCk'){ draft.checks.push({t:'',d:false}); scheduleSave(); renderNote(); setTimeout(()=>document.querySelector(`[data-cktxt="${draft.checks.length-1}"]`)?.focus(),0); return; }
   if(t.id==='addImg'){ $('#file').click(); return; }
-  if(t.hasAttribute('data-tag') && !editing){ tag=t.dataset.tag; view='list'; if(!isWide()) closeNote(); else renderList(); return; }
+  if(t.hasAttribute('data-tag') && !editing){ selTags=new Set([t.dataset.tag]); view='list'; if(!isWide()) closeNote(); else renderList(); return; }
 });
 nb.addEventListener('paste', e=>{ if(!editing) return; const fs=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/')); if(fs.length){ e.preventDefault(); addImages(fs); } });
 nb.addEventListener('dragover', e=>{ if(editing) e.preventDefault(); });
