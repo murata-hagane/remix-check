@@ -69,6 +69,12 @@ img{max-width:100%}
 
 .tags{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
 .tags::-webkit-scrollbar{display:none}
+@media (hover:hover) and (pointer:fine){
+  .tags{scrollbar-width:thin;cursor:grab}
+  .tags::-webkit-scrollbar{display:block;height:6px}
+  .tags::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+  .tags.dragging{cursor:grabbing;user-select:none}
+}
 .chip{flex:0 0 auto;padding:4px 12px;border-radius:999px;background:var(--paper);border:1px solid var(--line);font-size:13px;color:var(--muted);white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
 .chip.small{padding:1px 8px;font-size:11px}
@@ -707,6 +713,20 @@ window.addEventListener('online', ()=>scheduleSync(200));
 window.addEventListener('offline', showSyncState);
 setInterval(()=>{ if(!document.hidden) sync(); }, 30000);
 matchMedia('(min-width:900px)').addEventListener('change', ()=>renderNote());
+
+// タグ欄：PCでもホイール・ドラッグで横にスクロールできるように
+(()=>{
+  const s=$('#tagStrip');
+  s.addEventListener('wheel', e=>{
+    if(s.scrollWidth<=s.clientWidth || Math.abs(e.deltaX)>Math.abs(e.deltaY)) return;
+    e.preventDefault(); s.scrollLeft += e.deltaMode===1 ? e.deltaY*30 : e.deltaY;
+  }, {passive:false});
+  let down=null, moved=false;
+  s.addEventListener('pointerdown', e=>{ if(e.pointerType!=='mouse' || e.button!==0) return; down={x:e.clientX, l:s.scrollLeft}; moved=false; });
+  window.addEventListener('pointermove', e=>{ if(!down) return; const dx=e.clientX-down.x; if(!moved && Math.abs(dx)>5){ moved=true; s.classList.add('dragging'); } if(moved) s.scrollLeft=down.l-dx; });
+  window.addEventListener('pointerup', ()=>{ down=null; s.classList.remove('dragging'); });
+  s.addEventListener('click', e=>{ if(moved){ e.stopPropagation(); e.preventDefault(); moved=false; } }, true);
+})();
 
 if('serviceWorker' in navigator){
   // 新しい版が届いたら、書きかけを保存してから1回だけ読み直す
