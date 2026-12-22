@@ -130,6 +130,10 @@ img{max-width:100%}
 .ntitle::placeholder{color:var(--muted);opacity:.6}
 .meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin:6px 0 14px;font-variant-numeric:tabular-nums}
 .meta input[type=date]{border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:var(--bg);font-size:12px}
+.meta .due{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-weight:600}
+.meta .due button{border:0;background:none;color:var(--muted);font-size:13px;padding:0 2px;cursor:pointer}
+.m .due{color:var(--accent);font-weight:700}
+.m .due.past{color:var(--muted);font-weight:400;text-decoration:line-through}
 .ntags{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .ntags input{border:1px dashed var(--line);border-radius:999px;padding:3px 10px;background:none;font-size:13px;min-width:120px}
 .ntags .chip button{margin-left:4px;color:var(--muted)}
@@ -444,9 +448,11 @@ function filtered(){
     .filter(n => view!=='inbox' || !(n.tags||[]).length)
     .filter(n => view==='inbox' || tagMatch(n))
     .filter(n => !qq || noteText(n).includes(qq))
-    .filter(n => view!=='cal' || !selDay || n.day===selDay)
-    .sort((a,b) => (b.pinned?1:0)-(a.pinned?1:0) || (b.updated||'').localeCompare(a.updated||''));
+    .filter(n => view!=='cal' || (n.due && (!selDay || n.due===selDay)))
+    .sort(view==='cal' ? dueOrder : (a,b) => (b.pinned?1:0)-(a.pinned?1:0) || (b.updated||'').localeCompare(a.updated||''));
 }
+// カレンダー：今日以降を近い順、そのあと過ぎたものを新しい順
+function dueOrder(a,b){ const t=todayStr(), pa=a.due<t, pb=b.due<t; if(pa!==pb) return pa?1:-1; return pa ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due); }
 function byTitle(t){ for(const [id,n] of notes) if(dispTitle(n)===t.trim()) return id; return null; }
 
 // ---------- render: list ----------
@@ -471,8 +477,8 @@ function renderList(){
   if(view==='cal' && selDay){ lab.hidden=false; lab.textContent = fmtD(selDay)+' のメモ'; } else lab.hidden=true;
   const list=filtered(), w=$('#listWrap');
   if(list.length===0){
-    const msg = view==='inbox' ? 'ざっくりメモは全部振り分け済み' : view==='arc' ? '保管庫は空です' : (q||selTags.size||selDay) ? '見つかりません' : 'まだメモがありません';
-    const sub = view==='inbox' ? '上の欄に書いてEnterで放り込めます。タグを付けると一覧へ移ります' : view==='arc' ? 'メモの「保管庫へ」で隠したものがここに入ります' : (q||selTags.size||selDay) ? '検索語やタグを変えてみてください' : '右下の＋か「ざっくり」から書きはじめましょう';
+    const msg = view==='inbox' ? 'ざっくりメモは全部振り分け済み' : view==='arc' ? '保管庫は空です' : (view==='cal' && !q && !selTags.size) ? (selDay ? 'この日のメモはありません' : 'カレンダーに入れたメモはまだありません') : (q||selTags.size||selDay) ? '見つかりません' : 'まだメモがありません';
+    const sub = view==='inbox' ? '上の欄に書いてEnterで放り込めます。タグを付けると一覧へ移ります' : view==='arc' ? 'メモの「保管庫へ」で隠したものがここに入ります' : (view==='cal' && !q && !selTags.size) ? 'メモを開いて「📅 カレンダー」で日付を入れると、ここに出ます' : (q||selTags.size||selDay) ? '検索語やタグを変えてみてください' : '右下の＋か「ざっくり」から書きはじめましょう';
     w.innerHTML=`<div class="empty"><b>${msg}</b>${sub}</div>`; return;
   }
   const pinned=list.filter(n=>n.pinned), rest=list.filter(n=>!n.pinned);
@@ -483,7 +489,7 @@ function renderList(){
       <div class="t">${n.pinned?'<span class="pinmark" aria-label="ピン留め">📌</span>':''}<span>${esc(dispTitle(n))||'無題'}</span></div>
       ${prev?`<div class="p">${esc(prev)}</div>`:''}
       ${(n.images||[]).length?`<div class="thumbs">${n.images.slice(0,4).map(i=>`<img data-img="${esc(i)}" alt="">`).join('')}</div>`:''}
-      <div class="m"><span>${fmtD(n.day)}</span>${allN?`<span>☑ ${doneN}/${allN}</span>`:''}${(n.tags||[]).map(t=>`<span class="chip small${impC(t)}">#${esc(t)}</span>`).join('')}${dirty.has(n.id)?'<span title="未送信">●</span>':''}</div>
+      <div class="m">${n.due?`<span class="due${n.due<todayStr()?' past':''}">📅 ${fmtD(n.due)}</span>`:''}<span>${fmtD(n.day)}</span>${allN?`<span>☑ ${doneN}/${allN}</span>`:''}${(n.tags||[]).map(t=>`<span class="chip small${impC(t)}">#${esc(t)}</span>`).join('')}${dirty.has(n.id)?'<span title="未送信">●</span>':''}</div>
     </button>`; };
   w.innerHTML = (pinned.length?`<div class="section-h">ピン留め</div><div class="cards">${pinned.map(card).join('')}</div>`:'') +
     (rest.length?`${pinned.length?'<div class="section-h">メモ</div>':''}<div class="cards">${rest.map(card).join('')}</div>`:'');
@@ -492,7 +498,7 @@ function renderList(){
 function renderCal(){
   const y=calMonth.getFullYear(), m=calMonth.getMonth();
   const start=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
-  const counts={}; for(const n of notes.values()){ if(!n.archived && n.day) counts[n.day]=(counts[n.day]||0)+1; }
+  const counts={}; for(const n of notes.values()){ if(!n.archived && n.due) counts[n.due]=(counts[n.due]||0)+1; }
   let cells=''; for(const w of ['日','月','火','水','木','金','土']) cells+=`<div class="wd">${w}</div>`;
   const prevDays=new Date(y,m,0).getDate();
   for(let i=0;i<start;i++) cells+=`<div class="day other">${prevDays-start+1+i}</div>`;
@@ -523,7 +529,7 @@ function renderNote(){
   $('#bMode').textContent = editing ? '完了' : '編集';
   $('#bMode').classList.toggle('primary', editing);
   $('#bLink').hidden = !editing;
-  const meta = `<div class="meta"><span>作成 ${fmtDT(n.created)}</span><span>更新 ${fmtDT(n.updated)}</span>${editing?`<label>日付 <input type="date" id="eDay" value="${esc(n.day||'')}"></label>`:`<span>📅 ${fmtD(n.day)}</span>`}</div>`;
+  const meta = `<div class="meta"><span>作成 ${fmtDT(n.created)}</span><span>更新 ${fmtDT(n.updated)}</span><label class="due">📅 カレンダー <input type="date" id="eDue" value="${esc(n.due||'')}">${n.due?'<button id="dueClr" title="カレンダーから外す" aria-label="カレンダーから外す">✕</button>':''}</label></div>`;
   const tagsHtml = editing
     ? `<div class="ntags">${[...new Set([...allTags(), ...(n.tags||[])])].map(t=>`<button class="chip${impC(t)}" aria-pressed="${(n.tags||[]).includes(t)}" data-etag="${esc(t)}">${(n.tags||[]).includes(t)?'✓ ':''}#${esc(t)}</button>`).join('')}<input id="eTagIn" placeholder="＋新しいタグ（Enter）"></div><div class="hint" style="margin-top:-6px;margin-bottom:12px">タップでいくつでも付け外しできます</div>`
     : `<div class="ntags">${(n.tags||[]).map(t=>`<button class="chip${impC(t)}" aria-pressed="true" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}<button class="chip" id="quickTag">＋ 振り分け</button></div>`;
@@ -550,7 +556,7 @@ function openNote(id, edit){
   if(edit) setTimeout(()=>$('#eBody')?.focus(),50);
 }
 function closeNote(){ if(editing) flushSave(); cur=null; editing=false; draft=null; renderList(); renderNote(); }
-function blankNote(body=''){ const now=nowIso(); return {title:'',body,tags:(view==='list'||view==='arc')?[...selTags].filter(t=>t!==UNTAGGED):[],images:[],checks:[],pinned:false,archived:false,created:now,updated:now,day:(view==='cal'&&selDay)?selDay:todayStr()}; }
+function blankNote(body=''){ const now=nowIso(); return {title:'',body,tags:(view==='list'||view==='arc')?[...selTags].filter(t=>t!==UNTAGGED):[],images:[],checks:[],pinned:false,archived:false,created:now,updated:now,day:todayStr(),due:(view==='cal'&&selDay)?selDay:''}; }
 function newNote(){ const id=uid(); saveNote(id, blankNote()); openNote(id,true); }
 function setMode(e){
   if(editing && !e){ flushSave(); editing=false; draft=null; }
@@ -674,11 +680,11 @@ $('#listPane').addEventListener('click', e=>{
 });
 
 const nb=$('#nbody');
+nb.addEventListener('change', e=>{ if(e.target.id==='eDue'){ const v=e.target.value; patch(n=>{ n.due=v; }); if(editing){ renderNote(); renderList(); } } });
 nb.addEventListener('input', e=>{
   const t=e.target; if(!editing||!draft) return;
   if(t.id==='eTitle') draft.title=t.value;
   else if(t.id==='eBody'){ draft.body=t.value; t.style.height='auto'; t.style.height=Math.max(160,t.scrollHeight)+'px'; }
-  else if(t.id==='eDay') draft.day=t.value;
   else if(t.dataset.cktxt!==undefined) draft.checks[+t.dataset.cktxt].t=t.value;
   else return;
   scheduleSave();
@@ -691,7 +697,8 @@ nb.addEventListener('keydown', e=>{
 });
 nb.addEventListener('blur', e=>{ if(e.target.id==='eTagIn' && e.target.value.trim() && editing){ const v=e.target.value.replace(/^#/,'').trim(); if(!draft.tags.includes(v)){ draft.tags.push(v); scheduleSave(); renderNote(); } } }, true);
 nb.addEventListener('click', async e=>{
-  const t=e.target.closest('[data-toggle],[data-rmck],[data-etag],[data-rmimg],[data-lb],[data-goto],[data-tag],#addCk,#addImg,#quickTag'); if(!t) return;
+  const t=e.target.closest('[data-toggle],[data-rmck],[data-etag],[data-rmimg],[data-lb],[data-goto],[data-tag],#addCk,#addImg,#quickTag,#dueClr'); if(!t) return;
+  if(t.id==='dueClr'){ e.preventDefault(); patch(n=>{ n.due=''; }); if(editing) renderNote(); return; }
   if(t.dataset.etag!==undefined){ draft.tags=toggleIn(draft.tags||[], t.dataset.etag); scheduleSave(); renderNote(); return; }
   if(t.id==='quickTag'){ openQuickTag(); return; }
   if(t.dataset.goto!==undefined){ e.preventDefault(); if(t.dataset.goto) openNote(t.dataset.goto,false); else toast('そのメモは見つかりません'); return; }
