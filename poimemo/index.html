@@ -429,7 +429,7 @@ function flushSave(){
 
 // ---------- derived ----------
 const IMP = '大事';
-const PRESET_TAGS = [IMP,'仕事','お金','食べ物','気になる','面白かった'];
+const PRESET_TAGS = [IMP,'期限付き','仕事','お金','食べ物','気になる','面白かった'];
 const impC = t => t===IMP ? ' imp' : '';
 function tagCounts(){ const c=new Map(); for(const n of notes.values()){ if(n.archived) continue; for(const t of n.tags||[]) c.set(t,(c.get(t)||0)+1); } return c; }
 function allTags(){ const c=tagCounts(); const extra=[...c.entries()].filter(([t])=>!PRESET_TAGS.includes(t)).sort((a,b)=>b[1]-a[1]).map(e=>e[0]); return [...PRESET_TAGS, ...extra]; }
