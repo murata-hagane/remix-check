@@ -108,8 +108,15 @@ img{max-width:100%}
 .day.other{color:var(--line)}
 .day.today{outline:2px solid var(--accent);outline-offset:-2px}
 .day[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg)}
-.day .n{font-size:10px;line-height:1;color:var(--accent);font-weight:700}
-.day[aria-pressed="true"] .n{color:var(--accent-fg)}
+.day{min-width:0;overflow:hidden;padding:0 2px}
+/* 予定のある日：色を塗って太字＋中身の頭を小さく出す */
+.day.has{background:var(--accent-soft);color:var(--accent);font-weight:800;box-shadow:inset 0 -3px 0 var(--accent)}
+.day.has.imp{background:var(--danger-soft);color:var(--danger);box-shadow:inset 0 -3px 0 var(--danger)}
+.day.has.past{opacity:.5;box-shadow:none}
+.day .lbl{max-width:100%;font-size:9px;line-height:1.1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.day .n{position:absolute;top:2px;right:3px;font-size:9px;line-height:1;font-weight:800}
+.day{position:relative}
+.day[aria-pressed="true"],.day.has[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);box-shadow:none;opacity:1}
 
 .fab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;background:var(--accent);color:var(--accent-fg);font-size:30px;line-height:1;box-shadow:var(--shadow);z-index:6;display:flex;align-items:center;justify-content:center}
 @media (min-width:900px){.fab{right:auto;left:calc(400px - 76px)}}
@@ -498,13 +505,15 @@ function renderList(){
 function renderCal(){
   const y=calMonth.getFullYear(), m=calMonth.getMonth();
   const start=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
-  const counts={}; for(const n of notes.values()){ if(!n.archived && n.due) counts[n.due]=(counts[n.due]||0)+1; }
+  const byDay={}; for(const n of notes.values()){ if(!n.archived && n.due) (byDay[n.due]=byDay[n.due]||[]).push(n); }
   let cells=''; for(const w of ['日','月','火','水','木','金','土']) cells+=`<div class="wd">${w}</div>`;
   const prevDays=new Date(y,m,0).getDate();
   for(let i=0;i<start;i++) cells+=`<div class="day other">${prevDays-start+1+i}</div>`;
   const t=todayStr();
-  for(let d=1; d<=days; d++){ const key=`${y}-${pad(m+1)}-${pad(d)}`; const c=counts[key]||0;
-    cells+=`<button class="day ${key===t?'today':''}" aria-pressed="${selDay===key}" data-day="${key}">${d}${c?`<span class="n">${c>9?'9+':c}</span>`:''}</button>`; }
+  for(let d=1; d<=days; d++){ const key=`${y}-${pad(m+1)}-${pad(d)}`; const ns=byDay[key]||[], c=ns.length;
+    const cls=['day', key===t?'today':'', c?'has':'', c&&ns.some(n=>(n.tags||[]).includes(IMP))?'imp':'', c&&key<t?'past':''].filter(Boolean).join(' ');
+    const lbl = c ? `<span class="lbl">${esc(dispTitle(ns[0]).replace(/^[【\[（(]/,'').slice(0,6))}</span>` : '';
+    cells+=`<button class="${cls}" aria-pressed="${selDay===key}" data-day="${key}" title="${c?esc(ns.map(dispTitle).join(' / ')):''}">${d}${lbl}${c>1?`<span class="n">${c>9?'9+':c}</span>`:''}</button>`; }
   const total=start+days; for(let i=total;i%7!==0;i++) cells+=`<div class="day other">${i-total+1}</div>`;
   $('#calWrap').innerHTML=`<div class="cal"><div class="cal-h"><button data-cal="-1" aria-label="前の月">‹</button><h2>${y}年${m+1}月</h2><button data-cal="1" aria-label="次の月">›</button></div><div class="grid">${cells}</div></div>`;
 }
